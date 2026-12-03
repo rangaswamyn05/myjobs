@@ -31,11 +31,22 @@ const sources = {
     return (d.jobs || []).map(j => ({ id: 'ab-' + j.id, source: 'Ashby', company: token, role: j.title, location: j.location || '', link: j.jobUrl, desc: strip(j.descriptionPlain || j.descriptionHtml), posted: (j.publishedAt || '').slice(0, 10) }));
   }
 };
+sources.workable = async t => {
+  const d = await get(`https://apply.workable.com/api/v1/widget/accounts/${encodeURIComponent(t)}`);
+  return (d.jobs || []).map(j => ({ id: 'wk-' + j.shortcode, source: 'Workable', company: d.name || t, role: j.title, location: [j.city, j.country].filter(Boolean).join(', '), link: j.url, desc: strip(j.description || j.title), posted: (j.published_on || '').slice(0, 10) }));
+};
+sources.smartrecruiters = async t => {
+  const d = await get(`https://api.smartrecruiters.com/v1/companies/${encodeURIComponent(t)}/postings?limit=100`);
+  return (d.content || []).map(j => ({ id: 'sr-' + j.id, source: 'SmartRecruiters', company: (j.company || {}).name || t, role: j.name, location: [(j.location || {}).city, (j.location || {}).country].filter(Boolean).join(', '), link: 'https://jobs.smartrecruiters.com/' + t + '/' + j.id, desc: strip(j.name + ' ' + ((j.department || {}).label || '')), posted: (j.releasedDate || '').slice(0, 10) }));
+};
+// Default company portals (public ATS boards). Any that do not exist are skipped and reported.
+const DEFAULT_BOARDS = ['greenhouse:anthropic','greenhouse:databricks','greenhouse:scaleai','greenhouse:stripe','greenhouse:airbnb','greenhouse:coinbase','greenhouse:figma','greenhouse:datadog','greenhouse:cloudflare','greenhouse:mongodb','greenhouse:robinhood','greenhouse:brex','greenhouse:ramp','ashby:openai','ashby:notion','ashby:ramp','ashby:cohere','lever:palantir','lever:mistral','smartrecruiters:visa'];
 module.exports = async (req, res) => {
   const q = String(req.query.q || '').trim();
-  const boards = String(req.query.boards || '').split(',').map(s => s.trim()).filter(Boolean).slice(0, 25);
+  const custom = String(req.query.boards || '').split(',').map(s => s.trim()).filter(Boolean);
+  const boards = [...new Set([...custom, ...DEFAULT_BOARDS])].slice(0, 45);
   const tasks = [sources.remotive(q || 'product manager'), sources.arbeitnow(), sources.remoteok()];
-  for (const b of boards) { const [k, t] = b.split(':'); if (sources[k] && t && /^[\w.-]+$/.test(t)) tasks.push(sources[k](t)); }
+  for (const b of boards) { const [k, t] = b.split(':'); if (typeof sources[k] === 'function' && t && /^[\w.-]+$/.test(t)) tasks.push(sources[k](t)); }
   const out = await Promise.allSettled(tasks);
   const words = q.toLowerCase().split(/\s+/).filter(Boolean);
   let jobs = out.filter(o => o.status === 'fulfilled').flatMap(o => o.value);
@@ -44,5 +55,6 @@ module.exports = async (req, res) => {
   const seen = new Set();
   jobs = jobs.filter(j => j.link && !seen.has(j.id) && seen.add(j.id)).slice(0, 150);
   res.setHeader('Cache-Control', 's-maxage=300');
-  res.status(200).json({ jobs, sources: { ok: out.filter(o => o.status === 'fulfilled').length, failed: out.filter(o => o.status === 'rejected').length } });
+  const names = ['Remotive', 'Arbeitnow', 'RemoteOK', ...boards];
+  res.status(200).json({ jobs, sources: { ok: out.filter(o => o.status === 'fulfilled').length, failed: out.filter(o => o.status === 'rejected').length, failedNames: out.map((o, i) => o.status === 'rejected' ? names[i] : null).filter(Boolean) } });
 };
