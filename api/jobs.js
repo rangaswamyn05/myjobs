@@ -1,5 +1,5 @@
 // Aggregates fresh postings from public job sources. Every source is isolated: one failing never breaks the rest.
-const strip = h => String(h || '').replace(/<[^>]+>/g, ' ').replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/\s+/g, ' ').trim().slice(0, 8000);
+const strip = h => String(h || '').replace(/<[^>]+>/g, ' ').replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/\s+/g, ' ').trim().slice(0, 30000);
 const get = async (url, headers = {}) => {
   const r = await fetch(url, { headers: { 'user-agent': 'MyJobs/1.0', accept: 'application/json', ...headers }, signal: AbortSignal.timeout(9000) });
   if (!r.ok) throw new Error(url + ' ' + r.status);
@@ -41,6 +41,35 @@ sources.smartrecruiters = async t => {
 };
 // Default company portals (public ATS boards). Any that do not exist are skipped and reported.
 const DEFAULT_BOARDS = ['greenhouse:anthropic','greenhouse:databricks','greenhouse:scaleai','greenhouse:stripe','greenhouse:airbnb','greenhouse:coinbase','greenhouse:figma','greenhouse:datadog','greenhouse:cloudflare','greenhouse:mongodb','greenhouse:robinhood','greenhouse:brex','greenhouse:ramp','ashby:openai','ashby:notion','ashby:ramp','ashby:cohere','lever:palantir','lever:mistral','smartrecruiters:visa'];
+const findSalary = t => {
+  const m = t.match(/\$\s?\d{2,3}(?:,\d{3})?(?:\.\d+)?\s?[kK]?\s*(?:-|–|—|to)\s*\$?\s?\d{2,3}(?:,\d{3})?(?:\.\d+)?\s?[kK]?(?:\s*(?:USD|per year|\/yr|\/year|annually|a year|per annum))?/i) || t.match(/\$\s?\d{2,3},\d{3}(?:\s*(?:USD|per year|\/yr|\/year|annually|a year))?/i);
+  if (!m) return '';
+  const nums = (m[0].match(/\d[\d,.]*\s?[kK]?/g) || []).map(s => parseFloat(s.replace(/,/g, '')) * (/k/i.test(s) ? 1000 : 1));
+  return nums.length && nums.every(n => n >= 20000 && n <= 2000000) ? m[0].replace(/\s+/g, ' ').trim() : '';
+};
+const findLevel = r => {
+  const t = r.toLowerCase();
+  if (/intern/.test(t)) return 'Intern';
+  if (/assistant vice president|associate vice president|\bavp\b/.test(t)) return 'AVP';
+  if (/vice president|\bvp\b|\bsvp\b|\bevp\b/.test(t)) return 'VP';
+  if (/head of|chief|\bcxo\b/.test(t)) return 'Head / C-level';
+  if (/director/.test(t)) return 'Director';
+  if (/principal|distinguished/.test(t)) return 'Principal';
+  if (/\bstaff\b/.test(t)) return 'Staff';
+  if (/senior|\bsr\b/.test(t)) return 'Senior';
+  if (/\blead\b/.test(t)) return 'Lead';
+  if (/junior|\bjr\b|entry|assistant|associate/.test(t)) return 'Junior / Associate';
+  if (/manager|owner/.test(t)) return 'Manager (mid-level)';
+  return 'Level not stated';
+};
+const findExp = t => { const m = t.match(/(\d{1,2})\s?\+?\s*(?:-\s*\d{1,2}\s*)?(?:or more\s*)?years/i); return m ? m[0].replace(/\s+/g, ' ').trim() : ''; };
+const summarize = t => {
+  const m = t.match(/(?:responsibilities|what you(?:'|’)ll do|what you will do|your role|the role|about the role|key duties|in this role)\s*[:\-–]?\s*/i);
+  let s = (m ? t.slice(m.index + m[0].length) : t).slice(0, 360);
+  const cut = s.lastIndexOf('. ');
+  if (cut > 140) s = s.slice(0, cut + 1);
+  return s.trim();
+};
 module.exports = async (req, res) => {
   const q = String(req.query.q || '').trim();
   const custom = String(req.query.boards || '').split(',').map(s => s.trim()).filter(Boolean);
@@ -52,6 +81,7 @@ module.exports = async (req, res) => {
   let jobs = out.filter(o => o.status === 'fulfilled').flatMap(o => o.value);
   if (roles.length) jobs = jobs.filter(j => { const t = (j.role + ' ' + j.company).toLowerCase(); return roles.some(r => r.split(/\s+/).every(w => t.includes(w))); });
   jobs.sort((a, b) => (b.posted || '').localeCompare(a.posted || ''));
+  for (const j of jobs) { j.salary = findSalary(j.desc); j.level = findLevel(j.role); j.exp = findExp(j.desc); j.summary = summarize(j.desc); j.desc = j.desc.slice(0, 6000); }
   const seen = new Set();
   jobs = jobs.filter(j => j.link && !seen.has(j.id) && seen.add(j.id)).slice(0, 150);
   res.setHeader('Cache-Control', 's-maxage=300');
