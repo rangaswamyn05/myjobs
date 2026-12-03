@@ -79,7 +79,8 @@ module.exports = async (req, res) => {
   for (const b of boards) { const [k, t] = b.split(':'); if (typeof sources[k] === 'function' && t && /^[\w.-]+$/.test(t)) tasks.push(sources[k](t)); }
   const out = await Promise.allSettled(tasks);
   let jobs = out.filter(o => o.status === 'fulfilled').flatMap(o => o.value);
-  if (roles.length) jobs = jobs.filter(j => { const t = (j.role + ' ' + j.company).toLowerCase(); return roles.some(r => r.split(/\s+/).every(w => t.includes(w))); });
+  const esc = w => w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  if (roles.length) jobs = jobs.filter(j => { const t = j.role.toLowerCase(); return roles.some(r => r.split(/\s+/).every(w => new RegExp('(^|[^a-z0-9])' + esc(w) + '([^a-z0-9]|$)').test(t))); });
   jobs.sort((a, b) => (b.posted || '').localeCompare(a.posted || ''));
   for (const j of jobs) { j.salary = findSalary(j.desc); j.level = findLevel(j.role); j.exp = findExp(j.desc); j.summary = summarize(j.desc); j.desc = j.desc.slice(0, 6000); }
   const seen = new Set();
