@@ -49,6 +49,7 @@ const today=()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMonth
 const safeUrl=u=>/^https:\/\//i.test(u||'')?u:'';
 function loadLocal(){try{const x=localStorage.getItem('myjobs');if(x)S=Object.assign(S,JSON.parse(x))}catch(e){}S.prefs=Object.assign({},prefs0,S.prefs||{});if(S.prefs.roles==='AI Product Manager\nProduct Manager AI\nTechnical Product Manager')S.prefs.roles=prefs0.roles;if(!S.prefs.v2){S.prefs.remote=true;S.prefs.hybrid=true;S.prefs.locations='New York';S.prefs.v2=1}
  if(!S.prefs.rolesAll){const base=S.prefs.roles.split('\n').filter(Boolean),extra=['Business Analyst','Strategy Operations','Technical Program Manager','Implementation','Product Operations','Growth Product'];S.prefs.rolesAll=[...base,...extra.filter(x=>!base.includes(x))].map(n=>({n,on:true}));S.prefs.days=14}
+ if(!S.prefs.v3){['KYC','Onboarding','Reference Data','Compliance','RPA','Digital Transformation','Process Improvement','Data Governance','Project Manager','Delivery Manager','Change Management','Business Operations'].forEach(n=>{if(!S.prefs.rolesAll.some(r=>r.n.toLowerCase()===n.toLowerCase()))S.prefs.rolesAll.push({n,on:true})});S.prefs.v3=1}
  syncRoles()}
 function syncRoles(){S.prefs.roles=S.prefs.rolesAll.filter(r=>r.on).map(r=>r.n).join('\n')}
 function save(){try{localStorage.setItem('myjobs',JSON.stringify(S));$('#sync').textContent='Saved on this device'}catch(e){}}
