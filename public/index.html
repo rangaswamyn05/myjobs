@@ -41,7 +41,7 @@ pre{white-space:pre-wrap;word-wrap:break-word;background:var(--bg);border:1px so
 <main id="app"></main>
 <script>
 const STAGES=['Saved','Applied','Screening','Interviewing','Offer','Rejected'];
-let S={resume:'',profile:{name:'',targets:'',boards:'',pass:''},jobs:[]},view='dash',open=null,prefs0={roles:'Product Manager\nProduct Owner\nAI\nMachine Learning\nAI Operations\nOperations Manager\nProgram Manager\nAutomation\nRobotics\nSolutions',hybrid:true,remote:true,onsite:false,type:'full-time',locations:'New York',exclude:'intern, junior, director, vp, head of, engineer, designer, developer, scientist, researcher, recruiter',days:14,apply:true},filter='',found=[],finding=false,findMsg='',fq='';
+let S={resume:'',profile:{name:'',targets:'',boards:'',pass:''},jobs:[]},view='dash',open=null,prefs0={roles:'Product Manager\nProduct Owner\nAI\nMachine Learning\nAI Operations\nOperations Manager\nProgram Manager\nAutomation\nRobotics\nSolutions',hybrid:true,remote:true,onsite:false,type:'full-time',locations:'New York',exclude:'intern, junior, engineer, designer, developer, scientist, researcher, recruiter',days:14,apply:true},filter='',found=[],finding=false,findMsg='',fq='';
 const $=s=>document.querySelector(s);
 const esc=t=>String(t==null?'':t).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const uid=()=>Math.random().toString(36).slice(2,10);
@@ -51,6 +51,7 @@ function loadLocal(){try{const x=localStorage.getItem('myjobs');if(x)S=Object.as
  if(!S.prefs.rolesAll){const base=S.prefs.roles.split('\n').filter(Boolean),extra=['Business Analyst','Strategy Operations','Technical Program Manager','Implementation','Product Operations','Growth Product'];S.prefs.rolesAll=[...base,...extra.filter(x=>!base.includes(x))].map(n=>({n,on:true}));S.prefs.days=14}
  if(!S.prefs.v3){['KYC','Onboarding','Reference Data','Compliance','RPA','Digital Transformation','Process Improvement','Data Governance','Project Manager','Delivery Manager','Change Management','Business Operations'].forEach(n=>{if(!S.prefs.rolesAll.some(r=>r.n.toLowerCase()===n.toLowerCase()))S.prefs.rolesAll.push({n,on:true})});S.prefs.v3=1}
  if(!S.prefs.v4){const have=L(S.prefs.exclude);['engineer','designer','developer','scientist','researcher','recruiter'].forEach(w=>{if(!have.includes(w))S.prefs.exclude=(S.prefs.exclude?S.prefs.exclude+', ':'')+w});S.feed.at=0;S.prefs.v4=1}
+ if(!S.prefs.v5){S.prefs.exclude=L(S.prefs.exclude).filter(w=>!['director','vp','head of'].includes(w)).join(', ');S.prefs.v5=1}
  syncRoles()}
 function syncRoles(){S.prefs.roles=S.prefs.rolesAll.filter(r=>r.on).map(r=>r.n).join('\n')}
 function save(){try{localStorage.setItem('myjobs',JSON.stringify(S));$('#sync').textContent='Saved on this device'}catch(e){}}
@@ -106,10 +107,11 @@ function renderPrefs(){const p=S.prefs,ck=k=>p[k]?'checked':'';
  <label>Locations for hybrid / on-site (comma separated)</label><input id="pf_locations" value="${esc(p.locations)}">
  <label>Skip titles containing</label><input id="pf_exclude" value="${esc(p.exclude)}">
  <label>Extra company boards</label><input id="pf_boards" value="${esc(S.profile.boards)}" placeholder="greenhouse:company, lever:company, ashby:company">
- <div class="note" style="margin-top:8px">Find jobs uses these to pull and filter postings. Saved on this device.</div></div>`}
+ <div class="row" style="margin-top:12px"><button class="pri" data-act="saveprefs">Save preferences</button><span class="note" id="psaved">Changes also save automatically on this device.</span></div></div>`}
 function renderFind(){const have=new Set(S.jobs.map(x=>x.id)),p=S.prefs,shown=(p.apply?found.filter(fits):found.slice()).filter(x=>!S.feed.hidden.includes(x.id)).map(x=>Object.assign({},x,{_m:score(x)})).sort((a,b)=>S.sortBy==='match'&&S.resume.trim()?((b._m?b._m.pct:-1)-(a._m?a._m.pct:-1))||(b.posted||'').localeCompare(a.posted||''):(b.posted||'').localeCompare(a.posted||'')||(isRem(b)-isRem(a))),modes=['hybrid','remote','onsite'].filter(k=>p[k]).join(', ');
  return `<div class="row"><h2 class="sp">Find jobs</h2><button class="pri" data-act="search" ${finding?'disabled':''}>${finding?'Refreshing…':'Refresh now'}</button></div>
  <div class="note" style="margin:-4px 2px 8px">${S.feed.at?'Updated '+new Date(S.feed.at).toLocaleTimeString([],{hour:'numeric',minute:'2-digit'})+' · refreshes every hour while this page is open':'Loading latest postings…'}${S.feed.newIds.length?' · <b style="color:var(--acc)">'+S.feed.newIds.length+' new</b> <a href="#" data-act="seen" style="color:var(--acc)">mark seen</a>':''}</div>
+ <div class="kpis" style="margin-bottom:10px">${[['Matching your preferences',shown.length],['Pulled in total',found.length],['New',S.feed.newIds.length],['Saved',S.jobs.length],['Applied',S.jobs.filter(x=>x.status!=='Saved').length],['Removed',S.feed.hidden.length]].map(([l,n])=>`<div class="card kpi" style="padding:10px"><div class="n" style="font-size:22px">${n}</div><div class="l">${l}</div></div>`).join('')}</div>
  <div class="card"><div class="row"><div class="sp"><b>${esc(L(p.roles).length)} target roles</b> · ${esc(modes||'any style')} · ${esc(p.type)} · ${esc(p.locations)}<div class="note">Change these in Preferences.</div></div>
   <label style="text-transform:none;font-size:14px;color:var(--ink);margin:0">Sort <select id="fs" style="width:auto;padding:4px 8px"><option value="new" ${S.sortBy==='new'?'selected':''}>Newest</option><option value="match" ${S.sortBy==='match'?'selected':''}>Best match</option></select></label>
  <label style="text-transform:none;font-size:14px;color:var(--ink);margin:0"><input type="checkbox" id="fa" style="width:auto" ${p.apply?'checked':''}> Apply my preferences</label></div></div>
@@ -132,9 +134,19 @@ function renderJobs(){const q=filter.toLowerCase();
 function renderBoard(){return `<h2>Pipeline</h2><div class="board">${STAGES.map(st=>{const l=S.jobs.filter(x=>x.status===st);
  return `<div class="col"><h3>${st}<span>${l.length}</span></h3>${l.map(x=>`<div class="card" data-id="${x.id}"><b class="co">${esc(x.company)}</b><div class="s mut">${esc(x.role)}</div></div>`).join('')}</div>`}).join('')}</div><div class="note">Open a card to change its stage.</div>`}
 function renderProfile(){return `<h2>My resume</h2><div class="card"><div class="grid2"><div><label>Your name</label><input id="pn" value="${esc(S.profile.name)}"></div><div><label>Target roles</label><input id="pt" value="${esc(S.profile.targets)}" placeholder="e.g. AI Product Manager"></div></div>
+ <label>Upload resume (PDF, Word or text)</label><input type="file" id="rfile" accept=".pdf,.docx,.txt,.md,.rtf"><div class="note" id="rmsg">Reads the file in your browser and fills the box below. Nothing is uploaded anywhere.</div>
  <label>App passcode (if you set one)</label><input id="pp" type="password" value="${esc(S.profile.pass)}"><label>Master resume (plain text)</label><textarea id="pr" style="min-height:360px">${esc(S.resume)}</textarea><div class="note">Paste your full resume once. Every tailored version starts from this and uses only what is in it.</div></div>`}
 function render(){nav();$('#app').innerHTML={dash:renderDash,find:renderFind,jobs:renderJobs,board:renderBoard,profile:renderProfile,prefs:renderPrefs}[view]();if(open)renderModal()}
-document.addEventListener('change',e=>{if(e.target.id==='fs'){S.sortBy=e.target.value;save();render();return}if(e.target.id==='fa'){S.prefs.apply=e.target.checked;save();render();return}if(e.target.id&&e.target.id.startsWith('pf_'))e.target.dispatchEvent(new Event('input',{bubbles:true}))});
+function loadScript(u){return new Promise((ok,no)=>{if(document.querySelector('script[src="'+u+'"]'))return ok();const s=document.createElement('script');s.src=u;s.onload=ok;s.onerror=()=>no(new Error('load'));document.head.appendChild(s)})}
+async function readResume(f){const m=$('#rmsg'),n=f.name.toLowerCase();m.textContent='Reading '+f.name+'…';let t='';
+ try{if(/\.(txt|md|rtf)$/.test(n))t=await f.text();
+  else if(n.endsWith('.docx')){await loadScript('https://cdnjs.cloudflare.com/ajax/libs/mammoth/1.6.0/mammoth.browser.min.js');t=(await mammoth.extractRawText({arrayBuffer:await f.arrayBuffer()})).value}
+  else if(n.endsWith('.pdf')){await loadScript('https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js');pdfjsLib.GlobalWorkerOptions.workerSrc='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';const d=await pdfjsLib.getDocument({data:await f.arrayBuffer()}).promise;for(let i=1;i<=d.numPages;i++){const c=await (await d.getPage(i)).getTextContent();t+=c.items.map(x=>x.str).join(' ')+'\n'}}
+  else throw new Error('type')}
+ catch(e){m.textContent='Could not read that file. Paste the text into the box instead.';m.style.color='var(--bad)';return}
+ t=t.trim();if(!t){m.textContent='No text found in that file (a scanned PDF?). Paste the text instead.';m.style.color='var(--bad)';return}
+ S.resume=t;save();$('#pr').value=t;m.textContent='Loaded '+f.name+' ('+t.length.toLocaleString()+' characters). Match % now shows in Find jobs.';m.style.color='var(--ok)'}
+document.addEventListener('change',e=>{if(e.target.id==='rfile'&&e.target.files[0]){readResume(e.target.files[0]);return}if(e.target.id==='fs'){S.sortBy=e.target.value;save();render();return}if(e.target.id==='fa'){S.prefs.apply=e.target.checked;save();render();return}if(e.target.id&&e.target.id.startsWith('pf_'))e.target.dispatchEvent(new Event('input',{bubbles:true}))});
 document.addEventListener('input',e=>{const t=e.target;
  if(t.id==='pn'){S.profile.name=t.value;save()}if(t.id==='pt'){S.profile.targets=t.value;save()}if(t.id==='pr'){S.resume=t.value;save()}if(t.id==='pp'){S.profile.pass=t.value;save()}
  if(t.id&&t.id.startsWith('pf_')){const k=t.id.slice(3);if(k==='boards')S.profile.boards=t.value;else S.prefs[k]=t.type==='checkbox'?t.checked:(k==='days'?+t.value:t.value);save()}
@@ -152,6 +164,7 @@ function act(k,el){
  else if(k==='hide'){S.feed.hidden.push(el.dataset.i);save();render()}
  else if(k==='unhide'){S.feed.hidden=[];save();render()}
  else if(k==='seen'){S.feed.newIds=[];save();render()}
+ else if(k==='saveprefs'){S.prefs.v3=S.prefs.v4=S.prefs.v5=1;syncRoles();save();found=S.feed.jobs;const m=$('#psaved');if(m){m.textContent='Saved ✓ '+new Date().toLocaleTimeString([],{hour:'numeric',minute:'2-digit'});m.style.color='var(--ok)'}}
  else if(k==='close'){open=null;render()}
  else if(k==='save'){readForm();if(open._new){delete open._new;S.jobs.push(open)}else{const i=S.jobs.findIndex(x=>x.id===open.id);S.jobs[i]=open}save();open=null;render()}
  else if(k==='del'){S.jobs=S.jobs.filter(x=>x.id!==open.id);save();open=null;render()}
