@@ -45,12 +45,12 @@ module.exports = async (req, res) => {
   const q = String(req.query.q || '').trim();
   const custom = String(req.query.boards || '').split(',').map(s => s.trim()).filter(Boolean);
   const boards = [...new Set([...custom, ...DEFAULT_BOARDS])].slice(0, 45);
-  const tasks = [sources.remotive(q || 'product manager'), sources.arbeitnow(), sources.remoteok()];
+  const roles = q.split('|').map(r => r.trim().toLowerCase()).filter(Boolean);
+  const tasks = [sources.remotive(roles[0] || 'product manager'), sources.arbeitnow(), sources.remoteok()];
   for (const b of boards) { const [k, t] = b.split(':'); if (typeof sources[k] === 'function' && t && /^[\w.-]+$/.test(t)) tasks.push(sources[k](t)); }
   const out = await Promise.allSettled(tasks);
-  const words = q.toLowerCase().split(/\s+/).filter(Boolean);
   let jobs = out.filter(o => o.status === 'fulfilled').flatMap(o => o.value);
-  if (words.length) jobs = jobs.filter(j => { const t = (j.role + ' ' + j.company).toLowerCase(); return words.every(w => t.includes(w)); });
+  if (roles.length) jobs = jobs.filter(j => { const t = (j.role + ' ' + j.company).toLowerCase(); return roles.some(r => r.split(/\s+/).every(w => t.includes(w))); });
   jobs.sort((a, b) => (b.posted || '').localeCompare(a.posted || ''));
   const seen = new Set();
   jobs = jobs.filter(j => j.link && !seen.has(j.id) && seen.add(j.id)).slice(0, 150);
