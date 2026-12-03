@@ -41,13 +41,13 @@ pre{white-space:pre-wrap;word-wrap:break-word;background:var(--bg);border:1px so
 <main id="app"></main>
 <script>
 const STAGES=['Saved','Applied','Screening','Interviewing','Offer','Rejected'];
-let S={resume:'',profile:{name:'',targets:'',boards:'',pass:''},jobs:[]},view='dash',open=null,prefs0={roles:'Product Manager\nProduct Owner\nAI\nMachine Learning\nAI Operations\nOperations Manager\nProgram Manager\nAutomation\nRobotics\nSolutions',hybrid:true,remote:false,onsite:false,type:'full-time',locations:'New York',exclude:'intern, junior, director, vp, head of',days:30,apply:true},filter='',found=[],finding=false,findMsg='',fq='';
+let S={resume:'',profile:{name:'',targets:'',boards:'',pass:''},jobs:[]},view='dash',open=null,prefs0={roles:'Product Manager\nProduct Owner\nAI\nMachine Learning\nAI Operations\nOperations Manager\nProgram Manager\nAutomation\nRobotics\nSolutions',hybrid:true,remote:true,onsite:false,type:'full-time',locations:'New York',exclude:'intern, junior, director, vp, head of',days:30,apply:true},filter='',found=[],finding=false,findMsg='',fq='';
 const $=s=>document.querySelector(s);
 const esc=t=>String(t==null?'':t).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const uid=()=>Math.random().toString(36).slice(2,10);
 const today=()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')};
 const safeUrl=u=>/^https:\/\//i.test(u||'')?u:'';
-function loadLocal(){try{const x=localStorage.getItem('myjobs');if(x)S=Object.assign(S,JSON.parse(x))}catch(e){}S.prefs=Object.assign({},prefs0,S.prefs||{});if(S.prefs.roles==='AI Product Manager\nProduct Manager AI\nTechnical Product Manager')S.prefs.roles=prefs0.roles}
+function loadLocal(){try{const x=localStorage.getItem('myjobs');if(x)S=Object.assign(S,JSON.parse(x))}catch(e){}S.prefs=Object.assign({},prefs0,S.prefs||{});if(S.prefs.roles==='AI Product Manager\nProduct Manager AI\nTechnical Product Manager')S.prefs.roles=prefs0.roles;if(!S.prefs.v2){S.prefs.remote=true;S.prefs.hybrid=true;S.prefs.locations='New York';S.prefs.v2=1}}
 function save(){try{localStorage.setItem('myjobs',JSON.stringify(S));$('#sync').textContent='Saved on this device'}catch(e){}}
 function init(){loadLocal();render()}
 function nav(){const t=[['dash','Dashboard'],['find','Find jobs'],['jobs','Jobs'],['board','Pipeline'],['profile','My resume'],['prefs','Preferences']];
@@ -65,6 +65,7 @@ function renderDash(){const s=stats(),max=Math.max(1,...STAGES.map(x=>s.c(x)));
  <div class="card"><b>Follow-ups due</b>${due.length?due.map(x=>`<div class="job" data-id="${x.id}" style="padding:8px 0"><div><div class="t">${esc(x.company)}</div><div class="s">${esc(x.role)} · ${esc(x.followUp)}</div></div></div>`).join(''):'<div class="mut" style="margin-top:8px">Nothing due.</div>'}</div></div>
  ${S.jobs.length?'':'<div class="empty">Start by adding your resume in <b>My resume</b>, then add a job in <b>Jobs</b>.</div>'}`}
 
+const isRem=j=>/remote/.test((j.location+' '+j.role).toLowerCase())||/\bremote\b/.test((j.location+' '+j.role+' '+j.desc.slice(0,600)).toLowerCase());
 const L=t=>String(t||'').split(/[\n,]/).map(x=>x.trim().toLowerCase()).filter(Boolean);
 function fits(j){const p=S.prefs,txt=(j.location+' '+j.role+' '+j.desc.slice(0,3000)).toLowerCase(),head=(j.role+' '+j.desc.slice(0,500)).toLowerCase();
  if(L(p.exclude).some(w=>j.role.toLowerCase().includes(w)))return false;
@@ -82,12 +83,12 @@ function renderPrefs(){const p=S.prefs,ck=k=>p[k]?'checked':'';
  <label>Skip titles containing</label><input id="pf_exclude" value="${esc(p.exclude)}">
  <label>Extra company boards</label><input id="pf_boards" value="${esc(S.profile.boards)}" placeholder="greenhouse:company, lever:company, ashby:company">
  <div class="note" style="margin-top:8px">Find jobs uses these to pull and filter postings. Saved on this device.</div></div>`}
-function renderFind(){const have=new Set(S.jobs.map(x=>x.id)),p=S.prefs,shown=p.apply?found.filter(fits):found,modes=['hybrid','remote','onsite'].filter(k=>p[k]).join(', ');
+function renderFind(){const have=new Set(S.jobs.map(x=>x.id)),p=S.prefs,shown=(p.apply?found.filter(fits):found.slice()).sort((a,b)=>(isRem(b)-isRem(a))||(b.posted||'').localeCompare(a.posted||'')),modes=['hybrid','remote','onsite'].filter(k=>p[k]).join(', ');
  return `<div class="row"><h2 class="sp">Find jobs</h2><button class="pri" data-act="search" ${finding?'disabled':''}>${finding?'Searching…':'Search latest'}</button></div>
  <div class="card"><div class="row"><div class="sp"><b>${esc(L(p.roles).length)} target roles</b> · ${esc(modes||'any style')} · ${esc(p.type)} · ${esc(p.locations)}<div class="note">Change these in Preferences.</div></div>
  <label style="text-transform:none;font-size:14px;color:var(--ink);margin:0"><input type="checkbox" id="fa" style="width:auto" ${p.apply?'checked':''}> Apply my preferences</label></div></div>
  <div class="card" style="margin-top:10px"><b>Also search on</b><div class="row" style="margin-top:8px">${(()=>{const q=encodeURIComponent(L(p.roles)[0]||'product manager');return [['LinkedIn (last 24h)','https://www.linkedin.com/jobs/search/?f_TPR=r86400&f_WT=3&f_JT=F&keywords='+q],['Indeed (last 24h)','https://www.indeed.com/jobs?fromage=1&q='+q],['Built In','https://builtin.com/jobs?search='+q],['Google Jobs','https://www.google.com/search?ibp=htl;jobs&q='+q+'+jobs']].map(([l,u])=>`<a href="${u}" target="_blank" rel="noopener" class="pill" style="text-decoration:none;padding:6px 12px">${l} ↗</a>`).join('')})()}</div><div class="note" style="margin-top:6px">These sites block automatic pulling, so they open in a new tab with your search ready.</div></div>
- <div class="note" style="margin:8px 2px">${esc(findMsg)}${found.length?' Showing '+shown.length+' of '+found.length+'.':''}</div><div class="list">${shown.map(x=>`<div class="card job"><div class="sp"><div class="t">${esc(x.role)}</div><div class="s">${esc(x.company)}${x.location?' · '+esc(x.location):''} · ${esc(x.source)}${x.posted?' · '+esc(x.posted):''}</div></div>${safeUrl(x.link)?`<a href="${esc(x.link)}" target="_blank" rel="noopener" class="note" style="color:var(--acc)">Apply ↗</a>`:''}<button class="${have.has(x.id)?'sec':'pri'}" data-act="savejob" data-i="${esc(x.id)}" ${have.has(x.id)?'disabled':''}>${have.has(x.id)?'Saved':'Save'}</button></div>`).join('')}</div>`}
+ <div class="note" style="margin:8px 2px">${esc(findMsg)}${found.length?' Showing '+shown.length+' of '+found.length+'.':''}</div><div class="list">${shown.map(x=>`<div class="card job"><div class="sp"><div class="t">${esc(x.role)}</div><div class="s">${esc(x.company)}${x.location?' · '+esc(x.location):''} · ${esc(x.source)}${x.posted?' · '+esc(x.posted):''}</div></div>${isRem(x)?'<span class="chip">Remote</span>':''}${safeUrl(x.link)?`<a href="${esc(x.link)}" target="_blank" rel="noopener" class="note" style="color:var(--acc)">Apply ↗</a>`:''}<button class="${have.has(x.id)?'sec':'pri'}" data-act="savejob" data-i="${esc(x.id)}" ${have.has(x.id)?'disabled':''}>${have.has(x.id)?'Saved':'Save'}</button></div>`).join('')}</div>`}
 async function search(){finding=true;findMsg='';render();
  try{const r=await fetch('/api/jobs?q='+encodeURIComponent(L(S.prefs.roles).join('|'))+'&boards='+encodeURIComponent(S.profile.boards||''));const d=await r.json();found=d.jobs||[];
   findMsg=found.length+' postings, newest first. Sources reached: '+d.sources.ok+', unreachable: '+d.sources.failed+(d.sources.failedNames&&d.sources.failedNames.length?' ('+d.sources.failedNames.join(', ')+')':'')+'.'}catch(e){findMsg='Search failed. Try again.'}
