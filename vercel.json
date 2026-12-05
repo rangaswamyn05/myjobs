@@ -1,1 +1,1 @@
-{"cleanUrls":true}
+{"cleanUrls":true,"functions":{"api/tailor.js":{"maxDuration":60}}}

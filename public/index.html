@@ -184,17 +184,34 @@ function renderModal(){let m=$('.modal');if(m)m.remove();const j=open,t=j.tailor
  ${safeUrl(j.link)?`<a href="${esc(j.link)}" target="_blank" rel="noopener" class="sec" style="padding:8px 14px;border:1px solid var(--acc);border-radius:8px;text-decoration:none;color:var(--acc);font-weight:600">Open posting ↗</a>`:''}
  <button class="sec" data-act="applied">Mark applied</button><div class="sp"></div>${j._new?'':'<button class="sec" data-act="del" style="color:var(--bad);border-color:var(--bad)">Delete</button>'}<button class="pri" data-act="save">Save</button></div>
  ${j._new?'':people(j.company,j.desc)}<div id="tout">${t?tailoredHtml(t):''}</div></div>`;document.body.appendChild(el)}
-function tailoredHtml(t){return `<hr style="border:0;border-top:1px solid var(--line);margin:16px 0"><b>Match: ${esc(t.match)}%</b> <span class="note">(Claude's read of your resume against this posting)</span>
- <div>${(t.missing||[]).map(k=>`<span class="chip">${esc(k)}</span>`).join('')}</div><div class="note">Keywords in the posting that your resume does not show. Add them only if true.</div>
+function tailoredHtml(t){
+ const cov=(t.coverage||[]).map(c=>`<span class="chip" title="${esc(c.evidence||'')}" style="${c.status==='shown'?'background:#E3F4E6':c.status==='partial'?'background:#FFF4D6':'background:#FBE3E3'}">${esc(c.keyword)}${c.status==='shown'?' ✓':c.status==='partial'?' ~':' ✗'}</span>`).join('');
+ const p=t.profile||{};
+ return `<hr style="border:0;border-top:1px solid var(--line);margin:16px 0"><b>Match: ${esc(t.match)}%</b> <span class="note">${esc(t.matchReason||"(Claude's read of your resume against this posting)")}</span>
+ ${p.seniority||p.domain?`<div class="note" style="margin-top:6px">Role read as: ${esc([p.seniority,p.domain].filter(Boolean).join(' · '))}</div>`:''}
+ ${cov?`<label>Keyword coverage</label><div>${cov}</div><div class="note">✓ shown in your resume · ~ partly shown · ✗ not supported by your resume (add only if true).</div>`:`<div>${(t.missing||[]).map(k=>`<span class="chip">${esc(k)}</span>`).join('')}</div><div class="note">Keywords in the posting that your resume does not show. Add them only if true.</div>`}
+ <div id="audit" class="note" style="margin-top:10px">${auditHtml(t.audit)}</div>
  <label>Tailored resume</label><pre>${esc(t.resume)}</pre><button class="sec" data-act="copy" data-t="r">Copy resume</button>
+ ${(t.changes||[]).length?`<label>What changed and why</label><ul style="margin:6px 0 0 18px;padding:0;font-size:13px">${t.changes.map(c=>`<li>${esc(c)}</li>`).join('')}</ul>`:''}
  <label>Cover note</label><pre>${esc(t.cover)}</pre><button class="sec" data-act="copy" data-t="c">Copy note</button>`}
+function auditHtml(a){
+ if(!a)return 'Checking every line against your master resume…';
+ if(a.error)return 'Fact check could not run: '+esc(a.error)+'. Read the resume against your master before using it.';
+ if(a.ok)return '<b style="color:var(--good,#2E7D32)">Fact check passed.</b> Every line is supported by your master resume.';
+ return '<b>Fact check fixed '+a.issues.length+' line'+(a.issues.length===1?'':'s')+':</b><ul style="margin:4px 0 0 18px;padding:0">'+a.issues.map(i=>'<li>'+esc(i.problem||'')+' <span class="note">'+esc(i.fix||'')+'</span></li>').join('')+'</ul>'}
+async function post(body){
+ const res=await fetch('/api/tailor',{method:'POST',headers:{'content-type':'application/json','x-passcode':S.profile.pass||''},body:JSON.stringify(body)});
+ const r=await res.json();if(!res.ok)throw new Error(r.error||'failed');return r}
 async function tailor(){
  if(!S.resume.trim()){$('#tout').innerHTML='<div class="note" style="margin-top:10px;color:var(--bad)">Add your master resume first (My resume tab). Save this job, then add it.</div>';return}
  if(!open.desc.trim()){$('#tout').innerHTML='<div class="note" style="margin-top:10px;color:var(--bad)">Paste the job description first.</div>';return}
- const b=$('#tb');b.disabled=true;b.textContent='Tailoring…';
- try{const res=await fetch('/api/tailor',{method:'POST',headers:{'content-type':'application/json','x-passcode':S.profile.pass||''},body:JSON.stringify({resume:S.resume,role:open.role,company:open.company,desc:open.desc})});
-  const r=await res.json();if(!res.ok)throw new Error(r.error||'failed');
-  open.tailored={match:r.match,missing:r.missing||[],resume:r.resume||'',cover:r.cover||''};open.match=r.match;renderModal()}
+ const b=$('#tb');b.disabled=true;b.textContent='Reading the posting and tailoring…';
+ try{
+  const r=await post({mode:'tailor',resume:S.resume,role:open.role,company:open.company,desc:open.desc});
+  open.tailored={match:r.match,matchReason:r.matchReason||'',profile:r.profile||{},coverage:r.coverage||[],missing:r.missing||[],resume:r.resume||'',changes:r.changes||[],cover:r.cover||'',audit:null};open.match=r.match;renderModal();
+  try{const a=await post({mode:'audit',resume:S.resume,tailored:open.tailored.resume});open.tailored.audit={ok:a.ok,issues:a.issues||[]};if(a.resume)open.tailored.resume=a.resume}
+  catch(e){open.tailored.audit={error:e.message}}
+  renderModal()}
  catch(e){b.disabled=false;b.textContent='Tailor my resume';$('#tout').innerHTML='<div class="note" style="margin-top:10px;color:var(--bad)">'+esc(e.message)+'</div>'}}
 init();
 </script></body></html>
