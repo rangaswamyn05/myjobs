@@ -1,1 +1,1 @@
-{"name":"myjobs","version":"1.0.0","private":true}
+{"name":"myjobs","version":"1.0.0","private":true,"scripts":{"test":"node --test test/agent.test.js"}}

@@ -39,6 +39,7 @@ pre{white-space:pre-wrap;word-wrap:break-word;background:var(--bg);border:1px so
 <header><div class="logo">My<b>Jobs</b></div>
 <nav id="nav"></nav><div class="sp"></div><span class="note" id="sync"></span></header>
 <main id="app"></main>
+<script src="/agent-core.js"></script>
 <script>
 const STAGES=['Saved','Applied','Screening','Interviewing','Offer','Rejected'];
 let S={resume:'',profile:{name:'',targets:'',boards:'',pass:''},jobs:[]},view='dash',open=null,prefs0={roles:'Product Manager\nProduct Owner\nAI\nMachine Learning\nAI Operations\nOperations Manager\nProgram Manager\nAutomation\nRobotics\nSolutions',hybrid:true,remote:true,onsite:false,type:'full-time',locations:'New York',exclude:'intern, junior, engineer, designer, developer, scientist, researcher, recruiter',days:14,apply:true},filter='',found=[],finding=false,findMsg='',fq='';
@@ -58,7 +59,7 @@ function save(){try{localStorage.setItem('myjobs',JSON.stringify(S));$('#sync').
 function init(){loadLocal();render();const stale=()=>Date.now()-S.feed.at>36e5;
  if(stale()&&S.prefs.rolesAll&&S.prefs.roles)search(true);
  setInterval(()=>{if(stale()&&!finding&&S.prefs.roles)search(true);else if(view==='find'&&!finding)render()},6e4)}
-function nav(){const t=[['dash','Dashboard'],['find','Find jobs'],['jobs','Jobs'],['board','Pipeline'],['profile','My resume'],['prefs','Preferences']];
+function nav(){const t=[['dash','Dashboard'],['find','Find jobs'],['agent','Job agent'],['jobs','Jobs'],['board','Pipeline'],['profile','My resume'],['prefs','Preferences']];
  $('#nav').innerHTML=t.map(([k,l])=>`<button class="${view===k?'on':''}" data-v="${k}">${l}</button>`).join('')}
 $('#nav').onclick=e=>{const v=e.target.dataset.v;if(v){view=v;open=null;render()}};
 function stats(){const j=S.jobs,c=s=>j.filter(x=>x.status===s).length;
@@ -136,7 +137,7 @@ function renderBoard(){return `<h2>Pipeline</h2><div class="board">${STAGES.map(
 function renderProfile(){return `<h2>My resume</h2><div class="card"><div class="grid2"><div><label>Your name</label><input id="pn" value="${esc(S.profile.name)}"></div><div><label>Target roles</label><input id="pt" value="${esc(S.profile.targets)}" placeholder="e.g. AI Product Manager"></div></div>
  <label>Upload resume (PDF, Word or text)</label><input type="file" id="rfile" accept=".pdf,.docx,.txt,.md,.rtf"><div class="note" id="rmsg">Reads the file in your browser and fills the box below. Nothing is uploaded anywhere.</div>
  <label>App passcode (if you set one)</label><input id="pp" type="password" value="${esc(S.profile.pass)}"><label>Master resume (plain text)</label><textarea id="pr" style="min-height:360px">${esc(S.resume)}</textarea><div class="note">Paste your full resume once. Every tailored version starts from this and uses only what is in it.</div></div>`}
-function render(){nav();$('#app').innerHTML={dash:renderDash,find:renderFind,jobs:renderJobs,board:renderBoard,profile:renderProfile,prefs:renderPrefs}[view]();if(open)renderModal()}
+function render(){nav();$('#app').innerHTML={dash:renderDash,find:renderFind,agent:renderAgent,jobs:renderJobs,board:renderBoard,profile:renderProfile,prefs:renderPrefs}[view]();if(open)renderModal()}
 function loadScript(u){return new Promise((ok,no)=>{if(document.querySelector('script[src="'+u+'"]'))return ok();const s=document.createElement('script');s.src=u;s.onload=ok;s.onerror=()=>no(new Error('load'));document.head.appendChild(s)})}
 async function readResume(f){const m=$('#rmsg'),n=f.name.toLowerCase();m.textContent='Reading '+f.name+'…';let t='';
  try{if(/\.(txt|md|rtf)$/.test(n))t=await f.text();
@@ -156,6 +157,8 @@ document.addEventListener('click',e=>{const a=e.target.closest('[data-act]');if(
 function act(k,el){
  if(k==='new'){open={id:uid(),company:'',role:'',location:'',link:'',desc:'',status:'Saved',added:today(),applied:'',followUp:'',notes:'',tailored:null,match:null,_new:true};render()}
  else if(k==='search'){search(false)}
+ else if(k==='runagent'){runJobAgent()}
+ else if(k==='stopagent'){AG.stop=true;agLine('say','Stopping after the current step…')}
  else if(k==='savejob'){const x=found.find(j=>j.id===el.dataset.i);if(x&&!S.jobs.some(j=>j.id===x.id)){S.jobs.push({id:x.id,company:x.company,role:x.role,location:x.location,link:x.link,desc:x.desc,status:'Saved',added:today(),applied:'',followUp:'',notes:'',tailored:null,match:null,level:x.level||'',salary:x.salary||'',summary:x.summary||''});save();render()}}
  else if(k==='role'){const r=S.prefs.rolesAll[+el.dataset.i];r.on=!r.on;syncRoles();save();render()}
  else if(k==='addrole'){const v=$('#newrole').value.trim();if(v&&!S.prefs.rolesAll.some(r=>r.n.toLowerCase()===v.toLowerCase())){S.prefs.rolesAll.push({n:v,on:true});syncRoles();save();render()}}
@@ -213,5 +216,54 @@ async function tailor(){
   catch(e){open.tailored.audit={error:e.message}}
   renderModal()}
  catch(e){b.disabled=false;b.textContent='Tailor my resume';$('#tout').innerHTML='<div class="note" style="margin-top:10px;color:var(--bad)">'+esc(e.message)+'</div>'}}
+/* ---------- Job agent ---------- */
+let AG={running:false,stop:false,log:[],summary:'',reason:'',queued:[],n:5,work:{}};
+const agLine=(k,t)=>{AG.log.push({k,t});agPaint()};
+function agPaint(){if(view!=='agent')return;const l=$('#aglog');if(l){l.innerHTML=agLogHtml();l.scrollTop=l.scrollHeight}const b=$('#agrun'),s=$('#agstop');if(b){b.disabled=AG.running;b.textContent=AG.running?'Agent is working…':'Run job agent'}if(s)s.style.display=AG.running?'':'none'}
+function agLogHtml(){return AG.log.length?AG.log.map(x=>`<div class="s" style="padding:3px 0;${x.k==='say'?'color:var(--ink)':x.k==='bad'?'color:var(--bad)':''}">${x.k==='say'?'💬 ':x.k==='tool'?'→ ':x.k==='bad'?'⚠ ':'✓ '}${esc(x.t)}</div>`).join(''):'<div class="note">Nothing yet. Press Run.</div>'}
+function renderAgent(){const q=S.jobs.filter(j=>j.agent);
+ return `<h2>Job agent</h2><div class="card"><div>Finds the best fits in your latest feed, tailors your resume for each, fact-checks every line against your master resume, and queues them for you to review. <b>It never applies or contacts anyone.</b></div>
+ <div class="row" style="margin-top:12px"><label style="margin:0;text-transform:none;font-size:14px;color:var(--ink)">Queue up to <select id="agn" style="width:auto;padding:4px 8px">${[3,5,8].map(n=>`<option ${AG.n===n?'selected':''}>${n}</option>`).join('')}</select> jobs</label>
+ <button class="pri" id="agrun" data-act="runagent" ${AG.running?'disabled':''}>${AG.running?'Agent is working…':'Run job agent'}</button><button class="sec" id="agstop" data-act="stopagent" style="${AG.running?'':'display:none'}">Stop</button></div>
+ <div class="note" style="margin-top:6px">Uses your master resume and the Find jobs feed (${found.length} postings). Each run makes several model calls; limits: tailors at most ${Math.min(8,AG.n+3)}, queues at most ${AG.n}, stops after 40 steps.</div></div>
+ <div class="card" style="margin-top:10px"><b>What it is doing</b><div id="aglog" style="max-height:300px;overflow:auto;margin-top:6px">${agLogHtml()}</div></div>
+ ${AG.summary?`<div class="card" style="margin-top:10px"><b>Summary</b>${AG.reason&&AG.reason!=='done'?` <span class="note">(ended: ${esc(AG.reason)})</span>`:''}<pre>${esc(AG.summary)}</pre></div>`:''}
+ <h2 style="margin-top:18px">Queued by the agent (${q.length})</h2>${q.length?`<div class="list">${q.map(x=>`<div class="card job" data-id="${x.id}"><div class="sp"><div class="t">${esc(x.role)}</div><div class="co">${esc(x.company)}</div><div class="s">${esc(x.agentNote||'')}</div></div>${x.match!=null?`<span class="chip">Match ${esc(x.match)}%</span>`:''}<span class="chip">${x.tailored&&x.tailored.audit&&x.tailored.audit.ok?'Fact check passed':'Fact check fixed lines'}</span></div>`).join('')}</div>`:'<div class="empty">Nothing queued yet.</div>'}`}
+function agTools(){
+ const cand=()=>found.filter(x=>fits(x)&&!S.feed.hidden.includes(x.id)&&!S.jobs.some(j=>j.id===x.id));
+ const find=id=>found.find(x=>x.id===id)||S.jobs.find(x=>x.id===id);
+ return{
+  async list_candidates(i){if(!S.resume.trim())return{error:'No master resume. Add it in My resume first.'};
+   const n=Math.max(1,Math.min(25,+(i&&i.limit)||15));
+   const jobs=cand().map(x=>({x,m:score(x)})).sort((a,b)=>((b.m?b.m.pct:0)-(a.m?a.m.pct:0))||(b.x.posted||'').localeCompare(a.x.posted||'')).slice(0,n)
+    .map(({x,m})=>({id:x.id,role:x.role,company:x.company,location:x.location,level:x.level||lvl(x.role),salary:x.salary||'not listed',posted:x.posted,keywordMatchPct:m?m.pct:null,summary:(x.summary||'').slice(0,220)}));
+   return{count:jobs.length,jobs}},
+  async read_posting(i){const x=find(i.id);return x?{id:x.id,role:x.role,company:x.company,desc:(x.desc||'').slice(0,4000)}:{error:'Posting not found'}},
+  async tailor_resume(i){const x=find(i.id);if(!x)return{error:'Posting not found'};if(!(x.desc||'').trim())return{error:'Posting has no description to tailor against'};
+   const r=await post({mode:'tailor',resume:S.resume,role:x.role,company:x.company,desc:x.desc});
+   AG.work[x.id]={match:r.match,matchReason:r.matchReason||'',profile:r.profile||{},coverage:r.coverage||[],missing:r.missing||[],resume:r.resume||'',changes:r.changes||[],cover:r.cover||'',audit:null};
+   return{match:r.match,matchReason:r.matchReason||'',missing:(r.missing||[]).slice(0,8),changes:(r.changes||[]).slice(0,5)}},
+  async fact_check(i){const w=AG.work[i.id];if(!w)return{error:'Tailor this posting first'};
+   const a=await post({mode:'audit',resume:S.resume,tailored:w.resume});w.audit={ok:a.ok,issues:a.issues||[]};if(a.resume)w.resume=a.resume;
+   return{ok:a.ok,issuesFixed:(a.issues||[]).length,issues:(a.issues||[]).slice(0,5).map(z=>z.problem||'')}},
+  async queue_job(i){const x=find(i.id),w=AG.work[i.id];if(!x||!w||!w.audit)return{error:'Needs tailor_resume and fact_check first'};
+   if(!S.jobs.some(j=>j.id===x.id))S.jobs.push({id:x.id,company:x.company,role:x.role,location:x.location,link:x.link,desc:x.desc,status:'Saved',added:today(),applied:'',followUp:'',notes:'Agent: '+String(i.reason||'').slice(0,300),tailored:w,match:w.match,level:x.level||'',salary:x.salary||'',summary:x.summary||'',agent:true,agentNote:String(i.reason||'').slice(0,300)});
+   save();return{queued:true,match:w.match}},
+  async skip_job(i){if(!S.feed.hidden.includes(i.id))S.feed.hidden.push(i.id);save();return{skipped:true}}}}
+async function runJobAgent(){
+ if(AG.running)return;const s=$('#agn');if(s)AG.n=+s.value||5;
+ AG.running=true;AG.stop=false;AG.log=[];AG.summary='';AG.reason='';AG.work={};render();
+ if(!S.resume.trim()){agLine('bad','Add your master resume in My resume first.');AG.running=false;agPaint();return}
+ const maxTailor=Math.min(8,AG.n+3),limits=`Queue at most ${AG.n} jobs. Tailor at most ${maxTailor} postings. The person targets: ${S.prefs.roles.split('\n').filter(Boolean).slice(0,14).join(', ')}.`;
+ const tools=JobAgent.withLimits(agTools(),{maxQueue:AG.n,maxTailor});
+ const label={list_candidates:'Looking through the feed',read_posting:'Reading a posting',tailor_resume:'Tailoring your resume',fact_check:'Fact-checking against your master resume',queue_job:'Queueing for your review',skip_job:'Skipping'};
+ try{const r=await JobAgent.runAgent({goal:`Find the best ${AG.n} jobs for me from the feed, tailor and fact-check my resume for each, and queue them.`,limitsText:limits,tools,maxSteps:40,shouldStop:()=>AG.stop,
+   callModel:async(messages,lim)=>{const res=await fetch('/api/agent',{method:'POST',headers:{'content-type':'application/json','x-passcode':S.profile.pass||''},body:JSON.stringify({messages,limits:lim})});const d=await res.json();if(!res.ok)throw new Error(d.error||'Agent step failed');return d},
+   onEvent:e=>{if(e.type==='say')agLine('say',e.text);else if(e.type==='tool'){const j=e.input&&e.input.id?(found.find(x=>x.id===e.input.id)||S.jobs.find(x=>x.id===e.input.id)):null;agLine('tool',(label[e.name]||e.name)+(j?': '+j.role+' at '+j.company:'')+(e.input&&e.input.reason?' ('+e.input.reason+')':''))}
+    else if(e.type==='result'){if(!e.ok)agLine('bad',String(e.out.error));else if(e.name==='tailor_resume')agLine('ok','Match '+e.out.match+'%'+(e.out.missing&&e.out.missing.length?'; not supported by your resume: '+e.out.missing.slice(0,4).join(', '):''));else if(e.name==='fact_check')agLine('ok',e.out.ok?'Fact check passed':'Fact check fixed '+e.out.issuesFixed+' line(s)')}}});
+  AG.summary=r.summary;AG.reason=r.reason}
+ catch(e){agLine('bad',e.message)}
+ AG.running=false;save();render()}
+
 init();
 </script></body></html>
