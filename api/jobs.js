@@ -31,6 +31,14 @@ const sources = {
     return (d.jobs || []).map(j => ({ id: 'ab-' + j.id, source: 'Ashby', company: token, role: j.title, location: j.location || '', link: j.jobUrl, desc: strip(j.descriptionPlain || j.descriptionHtml), posted: (j.publishedAt || '').slice(0, 10) }));
   }
 };
+sources.themuse = async (loc, page) => {
+  const d = await get(`https://www.themuse.com/api/public/jobs?page=${page}&location=${encodeURIComponent(loc)}`);
+  return (d.results || []).map(j => ({ id: 'muse-' + j.id, source: 'The Muse', company: (j.company || {}).name || '', role: j.name, location: ((j.locations || [])[0] || {}).name || loc, link: (j.refs || {}).landing_page, desc: strip(j.contents), posted: String(j.publication_date || '').slice(0, 10) }));
+};
+sources.jobicy = async tag => {
+  const d = await get('https://jobicy.com/api/v2/remote-jobs?count=50&geo=usa&tag=' + encodeURIComponent(tag));
+  return (d.jobs || []).map(j => ({ id: 'jobicy-' + j.id, source: 'Jobicy', company: j.companyName, role: j.jobTitle, location: 'Remote, ' + (j.jobGeo || 'USA'), link: j.url, desc: strip(j.jobDescription), posted: String(j.pubDate || '').slice(0, 10) }));
+};
 sources.workable = async t => {
   const d = await get(`https://apply.workable.com/api/v1/widget/accounts/${encodeURIComponent(t)}`);
   return (d.jobs || []).map(j => ({ id: 'wk-' + j.shortcode, source: 'Workable', company: d.name || t, role: j.title, location: [j.city, j.country].filter(Boolean).join(', '), link: j.url, desc: strip(j.description || j.title), posted: (j.published_on || '').slice(0, 10) }));
@@ -40,7 +48,7 @@ sources.smartrecruiters = async t => {
   return (d.content || []).map(j => ({ id: 'sr-' + j.id, source: 'SmartRecruiters', company: (j.company || {}).name || t, role: j.name, location: [(j.location || {}).city, (j.location || {}).country].filter(Boolean).join(', '), link: 'https://jobs.smartrecruiters.com/' + t + '/' + j.id, desc: strip(j.name + ' ' + ((j.department || {}).label || '')), posted: (j.releasedDate || '').slice(0, 10) }));
 };
 // Default company portals (public ATS boards). Any that do not exist are skipped and reported.
-const DEFAULT_BOARDS = ['greenhouse:anthropic','greenhouse:databricks','greenhouse:scaleai','greenhouse:stripe','greenhouse:airbnb','greenhouse:coinbase','greenhouse:figma','greenhouse:datadog','greenhouse:cloudflare','greenhouse:mongodb','greenhouse:robinhood','greenhouse:brex','greenhouse:ramp','ashby:openai','ashby:notion','ashby:ramp','ashby:cohere','lever:palantir','lever:mistral','smartrecruiters:visa','ashby:obin','ashby:harvey','ashby:sierra','ashby:decagon','ashby:hebbia','ashby:perplexity-ai','ashby:cognition','ashby:elevenlabs','ashby:abridge','ashby:mercury','ashby:rippling','ashby:clay','ashby:linear','ashby:ironclad','greenhouse:gleanwork','greenhouse:chime','greenhouse:affirm','greenhouse:plaid','greenhouse:anduril','greenhouse:samsara','greenhouse:glean'];
+const DEFAULT_BOARDS = ['greenhouse:anthropic','greenhouse:databricks','greenhouse:scaleai','greenhouse:stripe','greenhouse:airbnb','greenhouse:coinbase','greenhouse:figma','greenhouse:datadog','greenhouse:cloudflare','greenhouse:mongodb','greenhouse:robinhood','greenhouse:brex','greenhouse:ramp','ashby:openai','ashby:notion','ashby:ramp','ashby:cohere','lever:palantir','lever:mistral','smartrecruiters:visa','ashby:obin','ashby:harvey','ashby:sierra','ashby:decagon','ashby:hebbia','ashby:perplexity-ai','ashby:cognition','ashby:elevenlabs','ashby:abridge','ashby:mercury','ashby:rippling','ashby:clay','ashby:linear','ashby:ironclad','greenhouse:gleanwork','greenhouse:chime','greenhouse:affirm','greenhouse:plaid','greenhouse:anduril','greenhouse:samsara','greenhouse:glean','greenhouse:twilio','greenhouse:okta','greenhouse:asana','greenhouse:gusto','greenhouse:instacart','greenhouse:doordash','greenhouse:lyft','greenhouse:pinterest','greenhouse:reddit','greenhouse:discord','greenhouse:dropbox','greenhouse:squarespace','greenhouse:peloton','greenhouse:etsy','greenhouse:mixpanel','greenhouse:amplitude','greenhouse:segment','greenhouse:fivetran','greenhouse:snowflake','greenhouse:elastic','greenhouse:hashicorp','greenhouse:gitlab','greenhouse:circleci','greenhouse:carta','greenhouse:marqeta','greenhouse:sofi','greenhouse:upstart','greenhouse:oscar','greenhouse:ro','greenhouse:flatironhealth','greenhouse:tempus','greenhouse:zocdoc','greenhouse:doximity','greenhouse:hims','greenhouse:betterment','greenhouse:wealthfront','greenhouse:addepar','greenhouse:bloomberg','greenhouse:ibkr','greenhouse:blackrock','greenhouse:twosigma','greenhouse:janestreet','greenhouse:citadel','greenhouse:point72','greenhouse:capitalone','greenhouse:americanexpress','greenhouse:mastercard','greenhouse:fiserv','greenhouse:toast','greenhouse:checkr','greenhouse:deel','greenhouse:remote','greenhouse:vercel','greenhouse:retool','greenhouse:airtable','greenhouse:webflow','greenhouse:zapier','greenhouse:hubspot','greenhouse:intercom','greenhouse:sentry','lever:plaid','lever:netflix','lever:spotify','lever:wealthsimple','lever:kraken123','ashby:anyscale','ashby:ramp','ashby:modal','ashby:replit','ashby:vercel','ashby:supabase','ashby:posthog','ashby:writer','ashby:character','ashby:together','ashby:pinecone','ashby:langchain','ashby:runway','ashby:midjourney','ashby:anysphere','ashby:rogo','ashby:brex','ashby:column','ashby:mesh','ashby:pylon','ashby:tennr','ashby:hippocratic-ai','ashby:ambience','ashby:nabla','ashby:zeta','workable:oscar-health'];
 const findSalary = t => {
   const m = t.match(/\$\s?\d{2,3}(?:,\d{3})?(?:\.\d+)?\s?[kK]?\s*(?:-|–|—|to)\s*\$?\s?\d{2,3}(?:,\d{3})?(?:\.\d+)?\s?[kK]?(?:\s*(?:USD|per year|\/yr|\/year|annually|a year|per annum))?/i) || t.match(/\$\s?\d{2,3},\d{3}(?:\s*(?:USD|per year|\/yr|\/year|annually|a year))?/i);
   if (!m) return '';
@@ -73,9 +81,10 @@ const summarize = t => {
 module.exports = async (req, res) => {
   const q = String(req.query.q || '').trim();
   const custom = String(req.query.boards || '').split(',').map(s => s.trim()).filter(Boolean);
-  const boards = [...new Set([...custom, ...DEFAULT_BOARDS])].slice(0, 70);
+  const boards = [...new Set([...custom, ...DEFAULT_BOARDS])].slice(0, 140);
   const roles = q.split('|').map(r => r.trim().toLowerCase()).filter(Boolean);
-  const tasks = [sources.remotive(roles[0] || 'product manager'), sources.arbeitnow(), sources.remoteok()];
+  const tasks = [sources.remotive(roles[0] || 'product manager'), sources.remoteok(), sources.jobicy('product'), sources.jobicy('ai'), sources.jobicy('operations')];
+  for (const loc of ['New York, NY', 'Flexible / Remote', 'San Francisco, CA', 'Boston, MA', 'Chicago, IL']) for (const pg of [0, 1, 2]) tasks.push(sources.themuse(loc, pg));
   for (const b of boards) { const [k, t] = b.split(':'); if (typeof sources[k] === 'function' && t && /^[\w.-]+$/.test(t)) tasks.push(sources[k](t)); }
   const out = await Promise.allSettled(tasks);
   let jobs = out.filter(o => o.status === 'fulfilled').flatMap(o => o.value);
@@ -88,6 +97,6 @@ module.exports = async (req, res) => {
   const seen = new Set();
   jobs = jobs.filter(j => j.link && !seen.has(j.id) && seen.add(j.id)).slice(0, 150);
   res.setHeader('Cache-Control', 's-maxage=300');
-  const names = ['Remotive', 'Arbeitnow', 'RemoteOK', ...boards];
+  const names = ['Remotive', 'RemoteOK', 'Jobicy product', 'Jobicy ai', 'Jobicy operations', ...Array.from({ length: 15 }, (_, i) => 'The Muse ' + i), ...boards];
   res.status(200).json({ jobs, sources: { ok: out.filter(o => o.status === 'fulfilled').length, failed: out.filter(o => o.status === 'rejected').length, failedNames: out.map((o, i) => o.status === 'rejected' ? names[i] : null).filter(Boolean) } });
 };
