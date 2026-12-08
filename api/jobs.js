@@ -40,7 +40,7 @@ sources.smartrecruiters = async t => {
   return (d.content || []).map(j => ({ id: 'sr-' + j.id, source: 'SmartRecruiters', company: (j.company || {}).name || t, role: j.name, location: [(j.location || {}).city, (j.location || {}).country].filter(Boolean).join(', '), link: 'https://jobs.smartrecruiters.com/' + t + '/' + j.id, desc: strip(j.name + ' ' + ((j.department || {}).label || '')), posted: (j.releasedDate || '').slice(0, 10) }));
 };
 // Default company portals (public ATS boards). Any that do not exist are skipped and reported.
-const DEFAULT_BOARDS = ['greenhouse:anthropic','greenhouse:databricks','greenhouse:scaleai','greenhouse:stripe','greenhouse:airbnb','greenhouse:coinbase','greenhouse:figma','greenhouse:datadog','greenhouse:cloudflare','greenhouse:mongodb','greenhouse:robinhood','greenhouse:brex','greenhouse:ramp','ashby:openai','ashby:notion','ashby:ramp','ashby:cohere','lever:palantir','lever:mistral','smartrecruiters:visa'];
+const DEFAULT_BOARDS = ['greenhouse:anthropic','greenhouse:databricks','greenhouse:scaleai','greenhouse:stripe','greenhouse:airbnb','greenhouse:coinbase','greenhouse:figma','greenhouse:datadog','greenhouse:cloudflare','greenhouse:mongodb','greenhouse:robinhood','greenhouse:brex','greenhouse:ramp','ashby:openai','ashby:notion','ashby:ramp','ashby:cohere','lever:palantir','lever:mistral','smartrecruiters:visa','ashby:obin','ashby:harvey','ashby:sierra','ashby:decagon','ashby:hebbia','ashby:perplexity-ai','ashby:cognition','ashby:elevenlabs','ashby:abridge','ashby:mercury','ashby:rippling','ashby:clay','ashby:linear','ashby:ironclad','greenhouse:gleanwork','greenhouse:chime','greenhouse:affirm','greenhouse:plaid','greenhouse:anduril','greenhouse:samsara','greenhouse:glean'];
 const findSalary = t => {
   const m = t.match(/\$\s?\d{2,3}(?:,\d{3})?(?:\.\d+)?\s?[kK]?\s*(?:-|–|—|to)\s*\$?\s?\d{2,3}(?:,\d{3})?(?:\.\d+)?\s?[kK]?(?:\s*(?:USD|per year|\/yr|\/year|annually|a year|per annum))?/i) || t.match(/\$\s?\d{2,3},\d{3}(?:\s*(?:USD|per year|\/yr|\/year|annually|a year))?/i);
   if (!m) return '';
@@ -73,7 +73,7 @@ const summarize = t => {
 module.exports = async (req, res) => {
   const q = String(req.query.q || '').trim();
   const custom = String(req.query.boards || '').split(',').map(s => s.trim()).filter(Boolean);
-  const boards = [...new Set([...custom, ...DEFAULT_BOARDS])].slice(0, 45);
+  const boards = [...new Set([...custom, ...DEFAULT_BOARDS])].slice(0, 70);
   const roles = q.split('|').map(r => r.trim().toLowerCase()).filter(Boolean);
   const tasks = [sources.remotive(roles[0] || 'product manager'), sources.arbeitnow(), sources.remoteok()];
   for (const b of boards) { const [k, t] = b.split(':'); if (typeof sources[k] === 'function' && t && /^[\w.-]+$/.test(t)) tasks.push(sources[k](t)); }
