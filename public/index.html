@@ -93,6 +93,7 @@ function people(co,desc){const c=String(co||'').trim();if(!c)return '';const q=e
 const L=t=>String(t||'').split(/[\n,]/).map(x=>x.trim().toLowerCase()).filter(Boolean);
 function fits(j){const p=S.prefs,txt=(j.location+' '+j.role+' '+j.desc.slice(0,3000)).toLowerCase(),head=(j.role+' '+j.desc.slice(0,500)).toLowerCase();
  if(L(p.exclude).some(w=>j.role.toLowerCase().includes(w)))return false;
+ if(/\([mwdfx]\s*[\/|]\s*[mwdfx]/i.test(j.role)||/\b(gesucht|erfahrung|kenntnisse)\b/i.test(j.desc.slice(0,400)))return false;
  if(p.type==='full-time'&&/part[- ]time|intern(ship)?\b|contract(or)?\b|temporary|freelance/.test(head))return false;
  if(p.days&&j.posted&&j.posted<new Date(Date.now()-p.days*864e5).toISOString().slice(0,10))return false;
  const rem=/remote/.test(j.location.toLowerCase()+' '+j.role.toLowerCase())||/\bremote\b/.test(txt.slice(0,600));
