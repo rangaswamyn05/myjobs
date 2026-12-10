@@ -83,7 +83,7 @@ module.exports = async (req, res) => {
   const custom = String(req.query.boards || '').split(',').map(s => s.trim()).filter(Boolean);
   const boards = [...new Set([...custom, ...DEFAULT_BOARDS])].slice(0, 140);
   const roles = q.split('|').map(r => r.trim().toLowerCase()).filter(Boolean);
-  const tasks = [sources.remotive(roles[0] || 'product manager'), sources.remoteok(), sources.jobicy('product'), sources.jobicy('ai'), sources.jobicy('operations')];
+  const tasks = [sources.remotive(roles[0] || 'product manager'), sources.remotive('automation'), sources.remotive('transformation'), sources.remotive('operations'), sources.remoteok(), sources.jobicy('product'), sources.jobicy('ai'), sources.jobicy('operations'), sources.jobicy('automation'), sources.jobicy('transformation')];
   for (const loc of ['New York, NY', 'Flexible / Remote', 'San Francisco, CA', 'Boston, MA', 'Chicago, IL']) for (const pg of [0, 1, 2]) tasks.push(sources.themuse(loc, pg));
   for (const b of boards) { const [k, t] = b.split(':'); if (typeof sources[k] === 'function' && t && /^[\w.-]+$/.test(t)) tasks.push(sources[k](t)); }
   const out = await Promise.allSettled(tasks);
@@ -97,6 +97,6 @@ module.exports = async (req, res) => {
   const seen = new Set();
   jobs = jobs.filter(j => j.link && !seen.has(j.id) && seen.add(j.id)).slice(0, 150);
   res.setHeader('Cache-Control', 's-maxage=300');
-  const names = ['Remotive', 'RemoteOK', 'Jobicy product', 'Jobicy ai', 'Jobicy operations', ...Array.from({ length: 15 }, (_, i) => 'The Muse ' + i), ...boards];
+  const names = ['Remotive', 'Remotive automation', 'Remotive transformation', 'Remotive operations', 'RemoteOK', 'Jobicy product', 'Jobicy ai', 'Jobicy operations', 'Jobicy automation', 'Jobicy transformation', ...Array.from({ length: 15 }, (_, i) => 'The Muse ' + i), ...boards];
   res.status(200).json({ jobs, sources: { ok: out.filter(o => o.status === 'fulfilled').length, failed: out.filter(o => o.status === 'rejected').length, failedNames: out.map((o, i) => o.status === 'rejected' ? names[i] : null).filter(Boolean) } });
 };
